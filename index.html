@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Decades Worth of Good Luck</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: "Menlo", "Consolas", "Monaco", monospace; 
+            background-color: white;
+            color: black;
+            font-size: 32px;
+            line-height: 1.4;    
+            overflow-x: hidden; 
+            overflow-y: scroll;
+        }
+
+        #stage {
+            display: block;
+            width: 100%;
+            margin: 0;
+            padding: 0;
+            white-space: pre; 
+        }
+
+        .fix-width {
+            display: inline-block;
+            text-align: center;
+            vertical-align: baseline; 
+        }
+    </style>
+</head>
+<body>
+    <div id="stage"></div>
+
+    <script>
+        const BUFFER_SCREENS = 4;
+        const MIN_DISTANCE = 16; // Manhattan distance constraint
+        const stage = document.getElementById('stage');
+        
+        let isTicking = false;
+        let cols = 0;
+        let cloverWidth = 0;
+        let charHeight = 0;
+
+        // State for coordinate tracking
+        let globalRowIndex = 0;
+        let recentSpawns = []; // Stores {r, c} of rare items
+
+        function measureMetrics() {
+            const span = document.createElement('span');
+            span.textContent = '🍀';
+            stage.appendChild(span);
+            
+            const rect = span.getBoundingClientRect();
+            cloverWidth = rect.width;
+            charHeight = rect.height;
+            
+            stage.removeChild(span);
+
+            // Math.ceil ensures we always fill the width
+            cols = Math.ceil(window.innerWidth / cloverWidth);
+        }
+
+        function fillGrid() {
+            // Clearing this ensures we start fresh with no leftover nodes
+            stage.innerHTML = ''; 
+            
+            // Reset coordinate tracking on full refresh
+            globalRowIndex = 0;
+            recentSpawns = [];
+
+            measureMetrics();
+            const rowsNeeded = Math.ceil((window.innerHeight * BUFFER_SCREENS) / charHeight);
+            appendRows(rowsNeeded);
+        }
+
+        function checkSafety(r, c) {
+            // Check Manhattan distance against all recent rare spawns
+            for (const spawn of recentSpawns) {
+                const distance = Math.abs(r - spawn.r) + Math.abs(c - spawn.c);
+                if (distance < MIN_DISTANCE) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        function appendRows(rowCount) {
+            const rows = [];
+            const style = `style="width:${cloverWidth}px" class="fix-width"`;
+
+            for (let i = 0; i < rowCount; i++) {
+                let rowStr = '';
+                // Calculate absolute row index
+                const currentRow = globalRowIndex + i;
+
+                for (let c = 0; c < cols; c++) {
+                    const rnd = Math.random();
+                    
+                    // Determine potential candidate
+                    let candidate = '🍀';
+                    if (rnd > 0.9995)       candidate = '🌻';   // 0.05%
+                    else if (rnd > 0.99945) candidate = '🌹';   // 0.05%
+                    else if (rnd > 0.9975)  candidate = '🦶';   // 0.25%
+                    else if (rnd > 0.995)   candidate = '👶';   // 0.5%
+
+                    // If it's a rare item, check distance constraints
+                    if (candidate !== '🍀') {
+                        if (checkSafety(currentRow, c)) {
+                            // Valid spawn: record it
+                            recentSpawns.push({ r: currentRow, c: c });
+                        } else {
+                            // Too close: fallback to clover
+                            candidate = '🍀';
+                        }
+                    }
+
+                    if (candidate === '🍀')
+                        rowStr += candidate;
+                    else
+                        rowStr += `<span ${style}>${candidate}</span>`;
+                }
+
+                rows.push(rowStr);
+            }
+            
+            // Update global row count
+            globalRowIndex += rowCount;
+
+            // Memory cleanup: Remove spawns that are too far back to affect future rows.
+            // Since we only generate downwards, we only need to keep spawns where:
+            // (future_row - spawn_row) < MIN_DISTANCE
+            // So we keep spawns where spawn_row > (globalRowIndex - MIN_DISTANCE)
+            const cutoffRow = globalRowIndex - MIN_DISTANCE;
+            recentSpawns = recentSpawns.filter(s => s.r > cutoffRow);
+
+            // We join with \n for the grid structure
+            stage.insertAdjacentHTML('beforeend', rows.join('\n') + '\n');
+        }
+
+        function onScroll() {
+            if (!isTicking) {
+                window.requestAnimationFrame(() => {
+                    const scrollBottom = window.scrollY + window.innerHeight;
+                    const stageHeight = stage.offsetHeight;
+                    
+                    if (scrollBottom >= stageHeight - window.innerHeight) {
+                        appendRows(20); 
+                    }
+                    isTicking = false;
+                });
+                isTicking = true;
+            }
+        }
+
+        fillGrid();
+        
+        window.addEventListener('scroll', onScroll, { passive: true });
+        window.addEventListener('resize', () => {
+             fillGrid();
+        });
+    </script>
+</body>
+</html>
